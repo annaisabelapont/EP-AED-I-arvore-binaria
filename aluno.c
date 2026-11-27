@@ -233,6 +233,38 @@ static bool remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
     return true;
 }
 
+void imprimir_posicao (int posicao, no_pontuacao_t* p) {
+    if (p) {
+        printf("%d) %s - %d\n", posicao, p->jogador->nome, p->jogador->pontuacao);
+    }
+}
+
+void imprimir_em_ordem (no_pontuacao_t* raiz, int k, int* count) {
+    if (!raiz || !count || *count >= k) return;
+
+    /* imprimir em-ordem:
+        1. subarvore direita
+        2. raiz => imprimir posição; count++
+        3. subarvore esquerda */
+
+    imprimir_em_ordem(raiz->direita, k, count);
+    
+    if (*count + 1 <= k) { 
+        (*count) += 1;
+        imprimir_posicao(*count, raiz);
+        
+        // imprimir pontuacoes empatadas
+        no_pontuacao_t* no_empatado = raiz;
+        while (no_empatado->meio) {
+            no_empatado = no_empatado->meio;
+            imprimir_posicao(*count, no_empatado);
+        }
+    }
+    
+    if (*count < k)
+        imprimir_em_ordem(raiz->esquerda, k, count);
+}
+
 /* ---------- funcoes da interface (obrigatorias) ---------- */
 
 ranking_t *criar_ranking(void) {
@@ -247,6 +279,7 @@ ranking_t *criar_ranking(void) {
     return rank;
 }
 
+// TODO: VER CASOS DE INSERIR NÓ NO MEIO. DEVE SER O 1O A SER INSERIDO DENTRE OS EMPATADOS
 void inserir_pontuacao(ranking_t *ranking, const char *nome, int pontos) {
     if (!ranking || !ranking->raiz_nome || !ranking->raiz_pontuacao) return;
 
@@ -272,14 +305,11 @@ void inserir_pontuacao(ranking_t *ranking, const char *nome, int pontos) {
 }
 
 void listar_top_k(ranking_t *ranking, int k) {
-    /*
-     * TODO: percorra os grupos da maior para a menor pontuacao e imprima
-     * todos os jogadores que ocupam as posicoes de 1 a k, incluindo todos
-     * os empatados na ultima posicao. k e numero de posicoes, nao de nomes.
-     * Use o formato
-     *   "<posicao>) <nome> - <pontuacao>"
-     * Lembre que jogadores empatados (cadeia "meio") tem a mesma posicao.
-     */
+    if (!ranking || !ranking->raiz_pontuacao || k <= 0) return;
+
+    int zero = 0; int *count = &zero;
+    
+    imprimir_em_ordem(ranking->raiz_pontuacao, k, count);
 }
 
 int consultar_posicao_jogador(ranking_t *ranking, const char *nome) {
