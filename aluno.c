@@ -161,6 +161,7 @@ static no_pontuacao_t* busca_pontuacao_com_pai_ou_irmao (no_pontuacao_t *raiz, n
         if (nome_comp == 0)  return raiz;
 
         // se a pontuacao atual nao e do jogador, procura-lo nos irmãos
+        *pai = raiz; // neste caso o nome + apropriado seria "irmao que vem antes na lista" = raiz
         return busca_pontuacao_com_pai_ou_irmao(&raiz->meio, pai, jogador);
 
     } else if (jogador->pontuacao < raiz->jogador->pontuacao) {
@@ -218,7 +219,26 @@ static bool remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
 
     char direcaoFilhoEmRelacaoAoPai = pontuacao_eh_filha_de_que_direcao(paiOuIrmao, no_exc);
 
-    // 1. verificar se é o caso de exclusao de 1 filho
+    // no a ser excluido esta no meio de uma lista dos ponteiros *meio
+    if (direcaoFilhoEmRelacaoAoPai == 'm') {
+        paiOuIrmao->meio = no_exc->meio;
+        free(no_exc);
+        return true;
+    }
+
+    // no a ser excluido tem uma cadeia de empatados a ele
+    if (no_exc->meio) {
+        no_pontuacao_t* primeiro_no_meio = no_exc->meio;
+        primeiro_no_meio->esquerda = no_exc->esquerda;
+        primeiro_no_meio->direita = no_exc->direita;
+
+        atribuir_filhos_ao_pai_do_excluido(raiz_p, paiOuIrmao, primeiro_no_meio, direcaoFilhoEmRelacaoAoPai);
+
+        free(no_exc);
+        return true;
+    }
+
+    // verificar se é o caso de exclusao de 1 filho
     if (no_exc->esquerda && !no_exc->direita) {
         no_pontuacao_t* filho_esq = no_exc->esquerda;
         atribuir_filhos_ao_pai_do_excluido(raiz_p, paiOuIrmao, filho_esq, direcaoFilhoEmRelacaoAoPai);
@@ -308,7 +328,6 @@ ranking_t *criar_ranking(void) {
     return rank;
 }
 
-// TODO: VER CASOS DE INSERIR NÓ NO MEIO. DEVE SER O 1O A SER INSERIDO DENTRE OS EMPATADOS
 void inserir_pontuacao(ranking_t *ranking, const char *nome, int pontos) {
     if (!ranking || !ranking->raiz_nome || !ranking->raiz_pontuacao) return;
 
@@ -342,7 +361,6 @@ void listar_top_k(ranking_t *ranking, int k) {
 }
 
 int consultar_posicao_jogador(ranking_t *ranking, const char *nome) {
-
     if (!ranking || !ranking->raiz_nome || !ranking->raiz_pontuacao) return -1;
 
     // buscar o nó de nome para obter os dados do jogador
