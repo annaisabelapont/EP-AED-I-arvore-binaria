@@ -120,16 +120,21 @@ static no_pontuacao_t *inserir_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *
 
     no_pontuacao_t* raiz = *raiz_p;
 
-    if (!raiz) {
-        // inserir o no
+    if (!raiz) { // inserir o no
         no_pontuacao_t* inserido = criar_no_pontuacao(jogador);
         *raiz_p = inserido;
         return inserido;
     };
+    
+    // inserir na 1a posicao da lista dos nos de pontuacao igual a da raiz
+    if (jogador->pontuacao == raiz->jogador->pontuacao) {
+        no_pontuacao_t* inserido = criar_no_pontuacao(jogador);
 
-    // inserir no meio da raiz
-    if (jogador->pontuacao == raiz->jogador->pontuacao)
-        return inserir_no_pontuacao(&raiz->meio, jogador);
+        inserido->meio = raiz->meio;
+        raiz->meio = inserido;
+
+        return inserido;
+    }
     
     // inserir na sub esq
     else if (jogador->pontuacao < raiz->jogador->pontuacao)
@@ -149,9 +154,9 @@ static no_pontuacao_t* busca_pontuacao_com_pai_ou_irmao (no_pontuacao_t *raiz, n
         return NULL;
     }
     
-    int nome_comp = strcmp(jogador->nome, raiz->jogador->nome);
-
     if (jogador->pontuacao == raiz->jogador->pontuacao) {
+        int nome_comp = strcmp(jogador->nome, raiz->jogador->nome);
+
         // achou o nó da pontuação do jogador
         if (nome_comp == 0)  return raiz;
 
@@ -165,6 +170,21 @@ static no_pontuacao_t* busca_pontuacao_com_pai_ou_irmao (no_pontuacao_t *raiz, n
     
     *pai = raiz;
     return busca_pontuacao_com_pai_ou_irmao(&raiz->direita, pai, jogador);
+}
+
+static no_pontuacao_t* busca_no_pontuacao (no_pontuacao_t *raiz, jogador_t *jogador) {
+    if (!raiz || !jogador || !raiz->jogador)  return NULL;
+    
+    
+    if (jogador->pontuacao == raiz->jogador->pontuacao){
+        int nome_comp = strcmp(jogador->nome, raiz->jogador->nome);
+        return nome_comp == 0 ? raiz : busca_no_pontuacao(&raiz->meio, jogador);
+    }
+
+    else if (jogador->pontuacao < raiz->jogador->pontuacao) 
+        return busca_no_pontuacao(&raiz->esquerda, jogador);
+    
+    return busca_no_pontuacao(&raiz->direita, jogador);
 }
 
 // n = nenhum ; e = esquerda ; d = direita ; m = meio (irmaos)
@@ -265,6 +285,15 @@ void imprimir_em_ordem (no_pontuacao_t* raiz, int k, int* count) {
         imprimir_em_ordem(raiz->esquerda, k, count);
 }
 
+int count_nos (no_pontuacao_t* raiz) {
+    if (!raiz) return 0;
+
+    int esquerda = count_nos(raiz->esquerda);
+    int direita = count_nos(raiz->direita);
+
+    return 1 + esquerda + direita;
+}
+
 /* ---------- funcoes da interface (obrigatorias) ---------- */
 
 ranking_t *criar_ranking(void) {
@@ -283,7 +312,7 @@ ranking_t *criar_ranking(void) {
 void inserir_pontuacao(ranking_t *ranking, const char *nome, int pontos) {
     if (!ranking || !ranking->raiz_nome || !ranking->raiz_pontuacao) return;
 
-    // buscar jogador na arvore de nomes:
+    // buscar jogador na arvore de nomes
     jogador_t* jogador = buscar_nome_jogador(ranking->raiz_nome, nome);
     
     // se nao existir, criar jogador, cadastrar na arvore de nomes e cadastrar a pontuacao
@@ -308,15 +337,24 @@ void listar_top_k(ranking_t *ranking, int k) {
     if (!ranking || !ranking->raiz_pontuacao || k <= 0) return;
 
     int zero = 0; int *count = &zero;
-    
+
     imprimir_em_ordem(ranking->raiz_pontuacao, k, count);
 }
 
 int consultar_posicao_jogador(ranking_t *ranking, const char *nome) {
-    /*
-     * TODO: use a arvore de nomes para achar o jogador e depois
-     * determine a posicao dele (1 + grupos com pontuacao distinta e
-     * estritamente maior). Retorne -1 se o jogador nao existir.
-     */
-    return -1;
+
+    if (!ranking || !ranking->raiz_nome || !ranking->raiz_pontuacao) return -1;
+
+    // buscar o nó de nome para obter os dados do jogador
+    jogador_t* jogador = buscar_nome_jogador(ranking->raiz_nome, nome);
+    
+    if (!jogador) return -1;
+
+    // usar a struct de jogador para achar o no de pontuacao do jogador
+    no_pontuacao_t* no_pontuacao = busca_no_pontuacao(ranking->raiz_pontuacao, jogador);
+
+    if (!no_pontuacao) return -1;
+
+    // retornar quantos nos tem na subarvore da direita (de nos de pontuacao maior a do jogador)
+    return count_nos(no_pontuacao->direita);
 }
