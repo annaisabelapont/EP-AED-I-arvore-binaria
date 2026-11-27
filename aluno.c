@@ -140,8 +140,32 @@ static no_pontuacao_t *inserir_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *
     return inserir_no_pontuacao(&raiz->direita, jogador);
 }
 
-static no_pontuacao_t *remover_no_pontuacao(no_pontuacao_t *raiz, jogador_t *jogador) {
+static bool *remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
+    if (!raiz_p || !(*raiz_p)) return false;
+
+    no_pontuacao_t* raiz = *raiz_p;
+
+    int nome_comp = strcmp(jogador->nome, raiz->jogador->nome);
+
+    if (jogador->pontuacao == raiz->jogador->pontuacao) {
+        // remover a pontuacao do jogador
+        if (nome_comp == 0) {
+            // anterior->meio = raiz->meio
+            // ou atribuir o valor de raiz->meio a raiz... ver se isso eh viavel
+
+            free(raiz);
+
+            return true;
+        } 
+            
+        //se a pontuacao atual nao e do jogador, procura-lo p remover a pontuacao dele
+        return remover_no_pontuacao(&raiz->meio, jogador);
+    }
+    else if (jogador->pontuacao < raiz->jogador->pontuacao) {
+        return remover_no_pontuacao(&raiz->esquerda, jogador);
+    }
     
+    return remover_no_pontuacao(&raiz->direita, jogador);
 }
 
 /* ---------- funcoes da interface (obrigatorias) ---------- */
