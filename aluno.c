@@ -127,15 +127,14 @@ static no_pontuacao_t *inserir_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *
         return inserido;
     };
 
-    if (jogador->pontuacao == raiz->jogador->pontuacao) {
-        // inserir no meio da raiz
+    // inserir no meio da raiz
+    if (jogador->pontuacao == raiz->jogador->pontuacao)
         return inserir_no_pontuacao(&raiz->meio, jogador);
-    }
-    else if (jogador->pontuacao < raiz->jogador->pontuacao) {
-        // inserir na sub esq
+    
+    // inserir na sub esq
+    else if (jogador->pontuacao < raiz->jogador->pontuacao)
         return inserir_no_pontuacao(&raiz->esquerda, jogador);
-    }
-
+    
     // inserir na sub dir
     return inserir_no_pontuacao(&raiz->direita, jogador);
 }
@@ -179,7 +178,15 @@ static char pontuacao_eh_filha_de_que_direcao (no_pontuacao_t* pai_ou_irmao, no_
     return 'n';
 }
 
-static bool *remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
+static void atribuir_filhos_ao_pai_do_excluido (no_pontuacao_t** raiz_arvore, no_pontuacao_t* pai, no_pontuacao_t* novo_filho, char direcao) {
+    if(pai) {
+        if (direcao == 'e') pai->esquerda = novo_filho;
+        else if (direcao == 'd') pai->direita = novo_filho;
+    }
+    else *raiz_arvore = novo_filho;
+}
+
+static bool remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
     if (!raiz_p || !(*raiz_p)) return false;
 
     no_pontuacao_t* raiz = *raiz_p;
@@ -191,18 +198,17 @@ static bool *remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
 
     char direcaoFilhoEmRelacaoAoPai = pontuacao_eh_filha_de_que_direcao(paiOuIrmao, no_exc);
 
-    // 1. verificar se é o caso de exclusao de 0, 1 ou 2 filhos
+    // 1. verificar se é o caso de exclusao de 1 filho
     if (no_exc->esquerda && !no_exc->direita) {
-        
-    } else if (!no_exc->esquerda && no_exc->direita) {
+        no_pontuacao_t* filho_esq = no_exc->esquerda;
+        atribuir_filhos_ao_pai_do_excluido(raiz_p, paiOuIrmao, filho_esq, direcaoFilhoEmRelacaoAoPai);
 
-    }
-    
-    // se for caso de 1 filho é so arrumar os ponteiros. sera feito no prox if.
-    
+    } else if (!no_exc->esquerda && no_exc->direita) {
+        no_pontuacao_t* filho_dir = no_exc->direita;
+        atribuir_filhos_ao_pai_do_excluido(raiz_p, paiOuIrmao, filho_dir, direcaoFilhoEmRelacaoAoPai);
+    }    
     // caso de 2 filhos: achar substituto (o mais a esquerda da sub-dir)
-    // if (no_exc->esquerda && no_exc->direita) {
-    else {
+    else if (no_exc->esquerda && no_exc->direita) {
         // 1.1. achar o filho mais a esquerda da sub dir
         no_pontuacao_t* p = no_exc->direita;
         no_pontuacao_t* pai_p = no_exc;
@@ -212,32 +218,19 @@ static bool *remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
             p = p->esquerda;
         }
 
-        if (p->direita) pai_p->esquerda = p->direita;
+        if (p->direita && pai_p) pai_p->esquerda = p->direita;
 
         p->esquerda = no_exc->esquerda;
         p->direita = no_exc->direita;
     
-        if(paiOuIrmao) {
-            if (direcaoFilhoEmRelacaoAoPai == 'e') paiOuIrmao->esquerda = p;
-            else if (direcaoFilhoEmRelacaoAoPai == 'd') paiOuIrmao->direita = p;
-        }        
+        atribuir_filhos_ao_pai_do_excluido(raiz_p, paiOuIrmao, p, direcaoFilhoEmRelacaoAoPai);
     }
-    
-    // paiOuIrmao 
-    if(paiOuIrmao) {
-        switch (direcaoFilhoEmRelacaoAoPai) {
-            case 'm':
-            paiOuIrmao->meio = no_exc->meio;
-            break;
+    // no removido nao tem filhos
+    else
+        atribuir_filhos_ao_pai_do_excluido(raiz_p, paiOuIrmao, NULL, direcaoFilhoEmRelacaoAoPai);
 
-            // verificar casos de 1 ou 2 filhos antes do codigo abaixo =
-            case 'e':
-            break;
-
-            case 'd':
-            break;
-        }       
-    }
+    free(no_exc);
+    return true;
 }
 
 /* ---------- funcoes da interface (obrigatorias) ---------- */
@@ -255,22 +248,9 @@ ranking_t *criar_ranking(void) {
 }
 
 void inserir_pontuacao(ranking_t *ranking, const char *nome, int pontos) {
-    /*
-     * TODO:
-     *  1. Procure o jogador na arvore de nomes.
-     *  2. Se existir: remova-o da arvore de pontuacao usando a pontuacao
-     *     antiga, substitua-a por 'pontos' e reinsira-o. A arvore de nomes
-     *     nao muda; o jogador fica no inicio do grupo da nova pontuacao.
-     *  3. Se nao existir: crie UM jogador_t e insira-o nas duas arvores
-     *     (os nos das duas arvores apontam para o mesmo jogador_t).
-     *
-     * Ao remover um no com dois filhos, use o sucessor em ordem: o no mais
-     * a esquerda da subarvore direita.
-     */
-
     if (!ranking || !ranking->raiz_nome || !ranking->raiz_pontuacao) return;
 
-    // buscar na arvore de nomes:
+    // buscar jogador na arvore de nomes:
     jogador_t* jogador = buscar_nome_jogador(ranking->raiz_nome, nome);
     
     // se nao existir, criar jogador, cadastrar na arvore de nomes e cadastrar a pontuacao
@@ -281,12 +261,13 @@ void inserir_pontuacao(ranking_t *ranking, const char *nome, int pontos) {
 
         no_pontuacao_t* pontuacao_inserida = inserir_no_pontuacao(&ranking->raiz_pontuacao, jogador_inserido);
     } 
-
     // se existir, remover a pontuacao atual e registrar a nova
     else {
-        no_pontuacao_t* removido = remover_no_pontuacao(&ranking->raiz_pontuacao, jogador);
+        bool removeu = remover_no_pontuacao(&ranking->raiz_pontuacao, jogador);
 
-        no_pontuacao_t* inserido = inserir_no_pontuacao(&ranking->raiz_pontuacao, jogador);
+        if (removeu) {
+            no_pontuacao_t* inserido = inserir_no_pontuacao(&ranking->raiz_pontuacao, jogador);
+        }
     }
 }
 
