@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 #include "estrutura.h"
 
 /*
@@ -32,20 +33,7 @@ typedef struct ranking { // RANKING -> CONECTA ÁRVORE DE PONTUAÇÃO COM NOMES
 } ranking_t;
 */
 
-/*
- * Numero USP: 17878821
- *
- * ============================================================
- *  ESTE E O UNICO ARQUIVO QUE VOCE DEVE MODIFICAR E ENTREGAR.
- *
- *  Implemente aqui o ranking: uma ARVORE DE PONTUACAO (ABB com
- *  ponteiro "meio" para os empatados) e uma ARVORE DE NOMES (ABB
- *  para achar um jogador pelo nome).
- *
- *  Ao criar um no, inicialize seu campo dados_auxiliares com NULL. Esse
- *  campo e opcional e existe apenas para extensoes de bonus.
- * ============================================================
- */
+// Numero USP: 17878821
 
 /* ---------- funcoes auxiliares (escreva as que precisar aqui) ---------- */
 
@@ -72,7 +60,7 @@ static no_nome_t* criar_no_nome(jogador_t *jogador) {
     return no;
 }
 
-static jogador_t* criar_jogador(char nome[50], int pontuacao) {
+static jogador_t* criar_jogador(const char nome[50], int pontuacao) {
     jogador_t* jogador = (jogador_t*) malloc(sizeof(jogador_t));
 
     strcpy(jogador->nome, nome);
@@ -85,7 +73,7 @@ static jogador_t *buscar_nome_jogador(no_nome_t *raiz, const char *nome) {
     if (!raiz || !raiz->jogador) return NULL;
 
     // 1o ve se a raiz atual é a procurada...
-    int comp = strcomp(nome, raiz->jogador->nome);
+    int comp = strcmp(nome, raiz->jogador->nome);
 
     if (comp == 0) return raiz->jogador;
 
@@ -162,15 +150,15 @@ static no_pontuacao_t* busca_pontuacao_com_pai_ou_irmao (no_pontuacao_t *raiz, n
 
         // se a pontuacao atual nao e do jogador, procura-lo nos irmãos
         *pai = raiz; // neste caso o nome + apropriado seria "irmao que vem antes na lista" = raiz
-        return busca_pontuacao_com_pai_ou_irmao(&raiz->meio, pai, jogador);
+        return busca_pontuacao_com_pai_ou_irmao(raiz->meio, pai, jogador);
 
     } else if (jogador->pontuacao < raiz->jogador->pontuacao) {
         *pai = raiz;
-        return busca_pontuacao_com_pai_ou_irmao(&raiz->esquerda, pai, jogador);
+        return busca_pontuacao_com_pai_ou_irmao(raiz->esquerda, pai, jogador);
     }
     
     *pai = raiz;
-    return busca_pontuacao_com_pai_ou_irmao(&raiz->direita, pai, jogador);
+    return busca_pontuacao_com_pai_ou_irmao(raiz->direita, pai, jogador);
 }
 
 static no_pontuacao_t* busca_no_pontuacao (no_pontuacao_t *raiz, jogador_t *jogador) {
@@ -211,7 +199,6 @@ static bool remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
     if (!raiz_p || !(*raiz_p)) return false;
 
     no_pontuacao_t* raiz = *raiz_p;
-
     no_pontuacao_t* paiOuIrmao = NULL;
     no_pontuacao_t* no_exc = busca_pontuacao_com_pai_ou_irmao(raiz, &paiOuIrmao, jogador);
 
@@ -226,7 +213,7 @@ static bool remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
         return true;
     }
 
-    // no a ser excluido tem uma cadeia de empatados a ele
+    // no a ser excluido tem uma cadeia de empatados a ele (considerando que nós no meio da lista ligada de *meio não têm filhos, agora o no_exc-> vai assumir o lugar de no_exc e vai passar a ter os filhos dele e vai ser referenciado pelo pai dele)
     if (no_exc->meio) {
         no_pontuacao_t* primeiro_no_meio = no_exc->meio;
         primeiro_no_meio->esquerda = no_exc->esquerda;
@@ -249,7 +236,7 @@ static bool remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
     }    
     // caso de 2 filhos: achar substituto (o mais a esquerda da sub-dir)
     else if (no_exc->esquerda && no_exc->direita) {
-        // 1.1. achar o filho mais a esquerda da sub dir
+        // achar o filho mais a esquerda da sub dir
         no_pontuacao_t* p = no_exc->direita;
         no_pontuacao_t* pai_p = no_exc;
 
@@ -258,7 +245,9 @@ static bool remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
             p = p->esquerda;
         }
 
-        if (p->direita && pai_p) pai_p->esquerda = p->direita;
+        // se o menor nó (o mais à esquerda) da sub-dir tem um filho à direita, ele deve ser adotado pelo avo
+        if (p->direita && pai_p != no_exc) pai_p->esquerda = p->direita;
+        else if (pai_p == no_exc) no_exc->esquerda = p->direita;
 
         p->esquerda = no_exc->esquerda;
         p->direita = no_exc->direita;
@@ -308,6 +297,7 @@ void imprimir_em_ordem (no_pontuacao_t* raiz, int k, int* count) {
 int count_nos (no_pontuacao_t* raiz) {
     if (!raiz) return 0;
 
+    // nao conta nos empatados, apenas os filhos da esq e dir
     int esquerda = count_nos(raiz->esquerda);
     int direita = count_nos(raiz->direita);
 
@@ -329,7 +319,7 @@ ranking_t *criar_ranking(void) {
 }
 
 void inserir_pontuacao(ranking_t *ranking, const char *nome, int pontos) {
-    if (!ranking || !ranking->raiz_nome || !ranking->raiz_pontuacao) return;
+    if (!ranking) return;
 
     // buscar jogador na arvore de nomes
     jogador_t* jogador = buscar_nome_jogador(ranking->raiz_nome, nome);
@@ -341,12 +331,15 @@ void inserir_pontuacao(ranking_t *ranking, const char *nome, int pontos) {
         no_nome_t* nome_inserido = inserir_no_nome(&ranking->raiz_nome, jogador_inserido);
 
         no_pontuacao_t* pontuacao_inserida = inserir_no_pontuacao(&ranking->raiz_pontuacao, jogador_inserido);
+
+        ranking->total_jogadores++;
     } 
     // se existir, remover a pontuacao atual e registrar a nova
     else {
         bool removeu = remover_no_pontuacao(&ranking->raiz_pontuacao, jogador);
 
         if (removeu) {
+            jogador->pontuacao = pontos;
             no_pontuacao_t* inserido = inserir_no_pontuacao(&ranking->raiz_pontuacao, jogador);
         }
     }
@@ -366,7 +359,7 @@ int consultar_posicao_jogador(ranking_t *ranking, const char *nome) {
     // buscar o nó de nome para obter os dados do jogador
     jogador_t* jogador = buscar_nome_jogador(ranking->raiz_nome, nome);
     
-    if (!jogador) return -1;
+    if (!jogador) return 1; // nome nao existe logo retorna 1
 
     // usar a struct de jogador para achar o no de pontuacao do jogador
     no_pontuacao_t* no_pontuacao = busca_no_pontuacao(ranking->raiz_pontuacao, jogador);
