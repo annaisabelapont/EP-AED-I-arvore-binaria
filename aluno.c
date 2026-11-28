@@ -60,7 +60,7 @@ static no_nome_t* criar_no_nome(jogador_t *jogador) {
     return no;
 }
 
-static jogador_t* criar_jogador(const char nome[50], int pontuacao) {
+static jogador_t* criar_jogador(const char nome[TAM_NOME], int pontuacao) {
     jogador_t* jogador = (jogador_t*) malloc(sizeof(jogador_t));
 
     strcpy(jogador->nome, nome);
@@ -103,32 +103,51 @@ static no_nome_t *inserir_no_nome(no_nome_t **raiz_p, jogador_t *jogador) {
     return NULL; // sem nomes repetidos!
 }
 
-static no_pontuacao_t *inserir_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
-    if (!raiz_p) return NULL;
+// n = nenhum ; e = esquerda ; d = direita ; m = meio (irmaos)
+static char pontuacao_eh_filha_de_que_direcao (no_pontuacao_t* pai_ou_irmao, no_pontuacao_t* filho) {
+    if (!pai_ou_irmao) return 'n';
+    if (pai_ou_irmao->esquerda == filho) return 'e';
+    if (pai_ou_irmao->direita == filho) return 'd';
+    if (pai_ou_irmao->meio == filho) return 'm';
+    return 'n';
+}
 
-    no_pontuacao_t* raiz = *raiz_p;
-
-    if (!raiz) { // inserir o no
-        no_pontuacao_t* inserido = criar_no_pontuacao(jogador);
-        *raiz_p = inserido;
-        return inserido;
-    };
-    
-    // inserir na 1a posicao da lista dos nos de pontuacao igual a da raiz
-    if (jogador->pontuacao == raiz->jogador->pontuacao) {
-        no_pontuacao_t* inserido = criar_no_pontuacao(jogador);
-
-        inserido->meio = raiz->meio;
-        raiz->meio = inserido;
-
-        return inserido;
+static void atribuir_filhos_ao_pai_do_excluido (no_pontuacao_t** raiz_arvore, no_pontuacao_t* pai, no_pontuacao_t* novo_filho, char direcao) {
+    if(pai) {
+        if (direcao == 'e') pai->esquerda = novo_filho;
+        else if (direcao == 'd') pai->direita = novo_filho;
     }
-    
-    // inserir na sub esq
-    else if (jogador->pontuacao < raiz->jogador->pontuacao)
+    else *raiz_arvore = novo_filho;
+}
+
+static no_pontuacao_t *inserir_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
+    no_pontuacao_t *raiz = *raiz_p;
+
+    if (!raiz) {
+        no_pontuacao_t *novo = criar_no_pontuacao(jogador);
+        *raiz_p = novo;
+        return novo;
+    }
+
+    if (jogador->pontuacao == raiz->jogador->pontuacao) {
+        // o novo jogador vira o 1o do grupo *meio e raiz passa 1 casa p frente na lista de meio
+        no_pontuacao_t *novo = criar_no_pontuacao(jogador);
+
+        novo->meio = raiz;
+        novo->esquerda = raiz->esquerda;
+        novo->direita = raiz->direita;
+
+        // a antiga raiz agora foi passada pra frente e seus filhos foram tomados entao ela nao tem mais filhos
+        raiz->esquerda = NULL;
+        raiz->direita = NULL;
+
+        *raiz_p = novo;
+        return novo;
+    }
+
+    if (jogador->pontuacao < raiz->jogador->pontuacao)
         return inserir_no_pontuacao(&raiz->esquerda, jogador);
-    
-    // inserir na sub dir
+
     return inserir_no_pontuacao(&raiz->direita, jogador);
 }
 
@@ -159,40 +178,6 @@ static no_pontuacao_t* busca_pontuacao_com_pai_ou_irmao (no_pontuacao_t *raiz, n
     
     *pai = raiz;
     return busca_pontuacao_com_pai_ou_irmao(raiz->direita, pai, jogador);
-}
-
-static no_pontuacao_t* busca_no_pontuacao (no_pontuacao_t *raiz, jogador_t *jogador) {
-    if (!raiz || !jogador || !raiz->jogador)  return NULL;
-    
-    
-    if (jogador->pontuacao == raiz->jogador->pontuacao){
-        int nome_comp = strcmp(jogador->nome, raiz->jogador->nome);
-        return nome_comp == 0 ? raiz : busca_no_pontuacao(&raiz->meio, jogador);
-    }
-
-    else if (jogador->pontuacao < raiz->jogador->pontuacao) 
-        return busca_no_pontuacao(&raiz->esquerda, jogador);
-    
-    return busca_no_pontuacao(&raiz->direita, jogador);
-}
-
-// n = nenhum ; e = esquerda ; d = direita ; m = meio (irmaos)
-static char pontuacao_eh_filha_de_que_direcao (no_pontuacao_t* pai_ou_irmao, no_pontuacao_t* filho) {
-    if (!pai_ou_irmao) return 'n';
-
-    if (pai_ou_irmao->esquerda == filho) return 'e';
-    if (pai_ou_irmao->direita == filho) return 'd';
-    if (pai_ou_irmao->meio == filho) return 'm';
-
-    return 'n';
-}
-
-static void atribuir_filhos_ao_pai_do_excluido (no_pontuacao_t** raiz_arvore, no_pontuacao_t* pai, no_pontuacao_t* novo_filho, char direcao) {
-    if(pai) {
-        if (direcao == 'e') pai->esquerda = novo_filho;
-        else if (direcao == 'd') pai->direita = novo_filho;
-    }
-    else *raiz_arvore = novo_filho;
 }
 
 static bool remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
@@ -246,29 +231,28 @@ static bool remover_no_pontuacao(no_pontuacao_t **raiz_p, jogador_t *jogador) {
         }
 
         // se o menor nó (o mais à esquerda) da sub-dir tem um filho à direita, ele deve ser adotado pelo avo
-        if (p->direita && pai_p != no_exc) pai_p->esquerda = p->direita;
-        else if (pai_p == no_exc) no_exc->esquerda = p->direita;
+        if (pai_p != no_exc) pai_p->esquerda = p->direita;
+        else if (pai_p == no_exc) no_exc->direita = p->direita;
 
         p->esquerda = no_exc->esquerda;
         p->direita = no_exc->direita;
     
         atribuir_filhos_ao_pai_do_excluido(raiz_p, paiOuIrmao, p, direcaoFilhoEmRelacaoAoPai);
     }
-    // no removido nao tem filhos
-    else
+    else // no removido nao tem filhos
         atribuir_filhos_ao_pai_do_excluido(raiz_p, paiOuIrmao, NULL, direcaoFilhoEmRelacaoAoPai);
 
     free(no_exc);
     return true;
 }
 
-void imprimir_posicao (int posicao, no_pontuacao_t* p) {
+static void imprimir_posicao (int posicao, no_pontuacao_t* p) {
     if (p) {
         printf("%d) %s - %d\n", posicao, p->jogador->nome, p->jogador->pontuacao);
     }
 }
 
-void imprimir_em_ordem (no_pontuacao_t* raiz, int k, int* count) {
+static void imprimir_em_ordem (no_pontuacao_t* raiz, int k, int* count) {
     if (!raiz || !count || *count >= k) return;
 
     /* imprimir em-ordem:
@@ -294,7 +278,7 @@ void imprimir_em_ordem (no_pontuacao_t* raiz, int k, int* count) {
         imprimir_em_ordem(raiz->esquerda, k, count);
 }
 
-int count_nos (no_pontuacao_t* raiz) {
+static int count_nos (no_pontuacao_t* raiz) {
     if (!raiz) return 0;
 
     // nao conta nos empatados, apenas os filhos da esq e dir
@@ -328,9 +312,9 @@ void inserir_pontuacao(ranking_t *ranking, const char *nome, int pontos) {
     if (!jogador) {
         jogador_t* jogador_inserido = criar_jogador(nome, pontos);
 
-        no_nome_t* nome_inserido = inserir_no_nome(&ranking->raiz_nome, jogador_inserido);
+        inserir_no_nome(&ranking->raiz_nome, jogador_inserido);
 
-        no_pontuacao_t* pontuacao_inserida = inserir_no_pontuacao(&ranking->raiz_pontuacao, jogador_inserido);
+        inserir_no_pontuacao(&ranking->raiz_pontuacao, jogador_inserido);
 
         ranking->total_jogadores++;
     } 
@@ -340,7 +324,7 @@ void inserir_pontuacao(ranking_t *ranking, const char *nome, int pontos) {
 
         if (removeu) {
             jogador->pontuacao = pontos;
-            no_pontuacao_t* inserido = inserir_no_pontuacao(&ranking->raiz_pontuacao, jogador);
+            inserir_no_pontuacao(&ranking->raiz_pontuacao, jogador);
         }
     }
 }
@@ -356,16 +340,24 @@ void listar_top_k(ranking_t *ranking, int k) {
 int consultar_posicao_jogador(ranking_t *ranking, const char *nome) {
     if (!ranking || !ranking->raiz_nome || !ranking->raiz_pontuacao) return -1;
 
-    // buscar o nó de nome para obter os dados do jogador
-    jogador_t* jogador = buscar_nome_jogador(ranking->raiz_nome, nome);
-    
-    if (!jogador) return 1; // nome nao existe logo retorna 1
+    jogador_t *jogador = buscar_nome_jogador(ranking->raiz_nome, nome);
+    if (!jogador) return -1;
 
-    // usar a struct de jogador para achar o no de pontuacao do jogador
-    no_pontuacao_t* no_pontuacao = busca_no_pontuacao(ranking->raiz_pontuacao, jogador);
+    int maiores = 0; // nos maiores encontrados
 
-    if (!no_pontuacao) return -1;
+    no_pontuacao_t *p = ranking->raiz_pontuacao;
 
-    // retornar quantos nos tem na subarvore da direita (de nos de pontuacao maior a do jogador)
-    return count_nos(no_pontuacao->direita);
+    while (p) {
+        if (jogador->pontuacao == p->jogador->pontuacao)
+            return maiores + count_nos(p->direita) + 1;
+
+        // p e um grupo maior, e toda a sub-dir tbm e
+        if (jogador->pontuacao < p->jogador->pontuacao) {
+            maiores += 1 + count_nos(p->direita);
+            p = p->esquerda;
+        } 
+        else p = p->direita; // atual e sub-esq nao contam
+    }
+
+    return -1;
 }
